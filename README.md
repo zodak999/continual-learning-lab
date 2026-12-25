@@ -55,7 +55,14 @@ After mastering Moon, Earth, and Jupiter (`200.0/200` each), Earth's thrusters s
 * **Total Parameters:** `4,233` (`3` 2D World Models × `1,411` params each) | **BWT:** `+0.0%` | **CPU Wall Time:** `229.6s`
 * **Live Zero-Shot Europa Touchdown:** Step 83 | `x = +0.75m` (pad `±2.6m`) | `vx = +0.03`, `vy = -1.54` | `angle = -0.3°`
 * **Live Mid-Descent 3-Storm Shift (`Lunar Calm → Mars Gale → Titan Storm`):** Switched autonomously to `T:100%` mid-air and landed at Step 84 | `x = -1.06m` | `angle = +3.7°`
+## Benchmark 3: Cognitive Continual Intelligence (`Kestrel-7A` & `Kestrel-7B`)
 
+Ported Kestrel's two-stage surprise architecture out of physics and into both **persistent cross-session memory** and **real foundation-model weights (`Qwen2.5-0.5B-Instruct`, 494M params)**:
+
+| Agent | Substrate | Mechanism | Added Capacity | Pre-Mutation | Silent Mutation Recovery | Final Accuracy | BWT |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Kestrel-7A** | Local CPU (pure Python) | Persistent JSON memory graph + belief reconsolidation | 12 belief nodes | 12/12 | Rewired 2/2 flipped OPS facts in-place (zero bloat) | **100.0%** | **+0.0%** |
+| **Kestrel-7B** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 65.3s) | Pure-PyTorch Rank-8 LoRA neurogenesis + NLL Free-Energy reconsolidation | +540,672 / expert (0.11% of base) | 12/12 *(base was 0/12)* | `NLL=5.90` rewired Expert `#1` in-place (0/4 → 4/4) | **100.0%** | **+0.0%** |
 ---
 
 ## Repository Structure
