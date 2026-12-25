@@ -64,6 +64,8 @@ Ported Kestrel's two-stage surprise architecture out of physics and into both **
 | **Kestrel-7A** | Local CPU (pure Python) | Persistent JSON memory graph + belief reconsolidation | 12 belief nodes | 12/12 | Rewired 2/2 flipped OPS facts in-place (zero bloat) | **100.0%** | **+0.0%** |
 | **Kestrel-7B** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 65.3s) | Pure-PyTorch Rank-8 LoRA neurogenesis + NLL Free-Energy reconsolidation | +540,672 / expert (0.11% of base) | 12/12 *(base was 0/12)* | `NLL=5.90` rewired Expert `#1` in-place (0/4 → 4/4) | **100.0%** | **+0.0%** |
 | **Kestrel-8** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 30.0s) | Wake–Sleep CLS + Paraphrase Dreaming + Base Abstention Gate (`#-1`) + `6.28 MB` Cold-Boot Persistence | +540,672 / expert (`8.37 MB` for 4 worlds) | 11/12 unseen paraphrases | Partial 2/4 flip (`mean=3.01, max=7.29`) rewired `#1` in 9 epochs | **83.3%** *(unseen)* / **100%** *(general)* | **+0.0%** |
+| **Kestrel-9A** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 43.4s) | Dynamic Mid-Sentence LoRA Switching (`q/k/v/o` Rank-8) vs. Static/Additive Ablation | +1,081,344 / expert (`3.24M` total) | 0/6 (Base, Static Top-1 & Naive Sum) | Zero-shot 2-world (`5/6`) + live 3-expert switch (`#0 → #1 → #2`) | **83.3%** *(2-hop)* / **100%** *(general)* | **+0.0%** |
+| **Kestrel-9B** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 104.9s) | Procedural Skill Neurogenesis + ASCII-Centered Signatures + Silent Rule Reconsolidation | +1,081,344 / skill (`3.24M` total) | `0/18` base → `13/18` pre-mutation | `VEXA` rule flip (`NLL=8.48`) rewired Skill `#1` in 8 epochs | **88.9%** *(unseen inputs)* / **100%** *(general)* | **+0.0%** |
 ---
 ## Repository Structure
 
