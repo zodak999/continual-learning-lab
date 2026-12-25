@@ -64,7 +64,7 @@ Ported Kestrel's two-stage surprise architecture out of physics and into both **
 | **Kestrel-7A** | Local CPU (pure Python) | Persistent JSON memory graph + belief reconsolidation | 12 belief nodes | 12/12 | Rewired 2/2 flipped OPS facts in-place (zero bloat) | **100.0%** | **+0.0%** |
 | **Kestrel-7B** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 65.3s) | Pure-PyTorch Rank-8 LoRA neurogenesis + NLL Free-Energy reconsolidation | +540,672 / expert (0.11% of base) | 12/12 *(base was 0/12)* | `NLL=5.90` rewired Expert `#1` in-place (0/4 → 4/4) | **100.0%** | **+0.0%** |
 ---
-
+| **Kestrel-8** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 30.0s) | Wake–Sleep CLS + Paraphrase Dreaming + Base Abstention Gate (`#-1`) + `6.28 MB` Cold-Boot Persistence | +540,672 / expert (`8.37 MB` for 4 worlds) | 11/12 unseen paraphrases | Partial 2/4 flip (`mean=3.01, max=7.29`) rewired `#1` in 9 epochs | **83.3%** *(unseen)* / **100%** *(general)* | **+0.0%** |
 ## Repository Structure
 
 | File | Description |
