@@ -27,6 +27,7 @@ All blind agents receive **zero planet labels** and are evaluated on the exact s
 | **Kestrel-2** | Pessimistic probe replay + sensory flush | Yes | 11,526 (fixed) | 663 | **200.0** | **200.0** | **200.0** | **100.0%** | **+0.0%** |
 | **Kestrel-3** | Autonomous neurogenesis (freeze & grow) | **No** | 5,638 → 16,914 | **463** | **200.0** | **200.0** | **200.0** | **100.0%** | **+0.0%** |
 | **Kestrel-4** | Neurogenesis + World-Model reconsolidation | **No** | 5,784 → 17,352 | 480 (+161 recon) | **200.0** | **200.0** *(INV)* | **200.0** | **100.0%** | **+0.0%** *(unaffected)* |
+| **Kestrel-5A** | Frozen BaseTrunk + Rank-4 LoRA neurogenesis + soft blend | **No** | **5,638 → 8,130** *(51.9% smaller)* | 460 | **200.0** | **194.6** | **200.0** | **99.1%** *(+197.8 zero-shot Mars)* | -1.1% |
 
 ### Phase 4 Stress Test: Silent World Mutation (`Kestrel-4`)
 After mastering normal Moon, Earth, and Jupiter (`200.0/200` each), Earth's thrusters silently invert polarity (`+F` pushes left, `-F` pushes right) while gravity and mass stay unchanged:
