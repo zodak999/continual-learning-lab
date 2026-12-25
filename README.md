@@ -1,65 +1,78 @@
-# Continual Learning Lab
+# Continual Learning Lab (`Kestrel` Series)
 
-A lightweight, pure-Python + CPU PyTorch testbed for studying **catastrophic forgetting**, **selective memory reconsolidation**, and **task-free (blind) continual adaptation** in interactive environments—built from scratch with zero external RL libraries or cloud GPUs.
+A pure-Python + CPU PyTorch continual learning research lab built from scratch—zero external RL frameworks (`gymnasium`, `stable-baselines3`, etc.) and zero GPU requirements.
 
-## Core Thesis
-Modern neural networks achieve high performance on static distributions but rapidly overwrite prior capabilities under sequential, non-stationary streams. This repository benchmarks small Q-networks paired with a bounded **digital hippocampus** (compressed value-snapshot replay + offline sleep consolidation) across progressively harder non-stationary regimes:
-
-1. **Discrete Multi-Room Navigation (`FourRoomsEnv`)** — Catastrophic forgetting baseline, bounded replay, and stale-memory sabotage under sudden world shifts.
-2. **Continuous Newtonian Physics (`ShiftingGravityEnv`)** — Real coupled cart-pole dynamics sequentially shifting across **Moon** ($g=1.62$), **Earth** ($g=9.81$), and **Jupiter** ($g=24.80$) mass/gravity regimes.
-3. **Blind Continuous Physics (`BlindGravityEnv`)** — Removes all task/planet labels. The agent infers gravity purely from a 3-step proprioceptive history of `(applied force, felt cart acceleration, felt pole acceleration)` and survives silent mid-flight gravity swaps.
+This repository progresses from tabular/MLP grid-world forgetting experiments to **Kestrel**, a family of lightweight, label-free continual-control agents that adapt autonomously across non-stationary Newtonian cart-pole physics regimes (Moon, Earth, Jupiter) and silent actuator mutations.
 
 ---
 
-## Experimental Results
+## Core Research Progression
 
-All experiments ran sequentially on a consumer laptop CPU (Intel i5-1135G7, 8 GB RAM, CPU-only PyTorch).  
-**BWT (Backward Transfer)** measures how much earlier tasks degraded after training on later tasks (`0%` = zero forgetting; strongly negative = catastrophic forgetting).
-
-### 1. Discrete Navigation — Four Rooms (4,868 params)
-| Method | Script | Final Avg Accuracy | Backward Transfer (BWT) | Notes |
-| :--- | :--- | :---: | :---: | :--- |
-| Naive Sequential DQN | `four_rooms.py` | 29.2% | -94.4% | Overwrites all prior rooms |
-| Hippocampus + Sleep (48 snapshots) | `four_rooms_cl.py` | **100.0%** | **+0.0%** | Retains all 4 rooms & generalizes to unseen states |
-| Starved Hippocampus (8 snapshots / 2 per room) | `four_rooms_break.py` | **100.0%** | **+0.0%** | Minimal anchors suffice in smooth grid spaces |
-| World Shift — Naive Hippocampus | `four_rooms_break.py` | 86.5% | — | Room 0 drops to **45.8%** (haunted by stale snapshots) |
-| World Shift — Surprise Reconsolidation | `four_rooms_fix.py` | **100.0%** | — | **0** false prunes on unchanged Room 1; **11** stale memories auto-evicted on surprise |
-
-### 2. Continuous Physics — Shifting Gravity (Moon → Earth → Jupiter)
-Scores are average survival steps out of `200` (5 fixed starting tilts per planet, 50 Hz physics).
-
-| Regime & Method | Script | Params | Moon | Earth | Jupiter | Final Avg | BWT |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Labeled — Naive | `gravity_pole.py` | 5,062 | 4.4 | 200.0 | 200.0 | 67.4% | -48.9% |
-| Labeled — Continual (Hippocampus + Sleep) | `gravity_pole.py` | 5,062 | **200.0** | **196.6** | **200.0** | **99.4%** | **-0.9%** |
-| **Blind (Zero Labels) — Naive** | `gravity_pole_blind.py` | 11,238 | 8.0 | 200.0 | 200.0 | 68.0% | -48.6% |
-| **Blind (Zero Labels) — Continual** | `gravity_pole_blind.py` | 11,238 | **154.6** | **200.0** | **200.0** | **92.4%** | **-11.4%** |
-
-* **Live Blind Mid-Flight Shift (`gravity_pole_blind.py`):** Starting on Moon and silently swapping physics to Earth at step 65 and Jupiter at step 130 (zero reset, zero label), the blind continual agent survived **200/200 steps** (finishing at `+1.1°`).
+1. **Grid-World Baselines (`four_rooms*.py`)** — Demonstrated catastrophic forgetting across shifting room layouts, mitigated it via episodic replay, exposed replay poisoning under silent world mutations, and implemented surprise-gated selective forgetting.
+2. **Labeled & Blind Continual Physics (`gravity_pole*.py`)** — Built a custom continuous-physics engine spanning 15× gravity and 25× mass shifts (Moon → Earth → Jupiter), then stripped away all planet labels using short proprioceptive history.
+3. **Kestrel-2 (`kestrel_v2_fix.py`)** — Solved Frame-0 blind-probing ambiguity and stale-buffer shifts inside a **fixed-capacity brain** (`11,526` params) using a Split Pessimistic Hippocampus, scale-invariant felt mobility (`mob`), and a 1-frame surprise-gated sensory flush.
+4. **Kestrel-3 (`kestrel_v3_grow.py`)** — Replaced replay memory entirely with **Autonomous Neurogenesis**: starts tiny (`5,638` params), monitors proprioceptive novelty, freezes mastered specialists, and spawns new neural modules on demand (`+0.0%` BWT by construction).
+5. **Kestrel-4 (`kestrel_v4_recon.py`)** — Solved frozen-module rigidity by pairing each specialist with a `146`-parameter Forward World Model. Handles **both** novel physics (Neurogenesis) and silent mutations inside already-known worlds (inverted Earth thrusters) via **Selective In-Place Reconsolidation** with zero parameter bloat.
 
 ---
 
-## Key Observations & Open Limitations
-* **Stale-Memory Sabotage:** Replay prevents forgetting, *until* a previously learned environment changes. Without surprise-gated memory reconsolidation (`four_rooms_fix.py`), replay actively forces the policy back toward obsolete goals.
-* **Frame-0 Observability Ambiguity (Blind Physics):** In `gravity_pole_blind.py`, Moon performance dipped from `199.0` to `154.6` after learning Jupiter (`-11.4%` BWT). At `step=0`, the proprioceptive history is zero across every planet, creating an overlapping input state where Jupiter's high-thrust optimal actions conflict with Moon's safe probing actions. Next iterations will explore **safe-probe priors** and **surprise-weighted memory eviction** in continuous state spaces.
+## Benchmark Results (Blind Shifting-Gravity Control)
+
+All blind agents receive **zero planet labels** and are evaluated on the exact same 5-start suite across Moon ($g = 1.62$), Earth ($g = 9.81$), and Jupiter ($g = 24.80$) for up to `200` steps per episode.
+
+| Agent | Continual Mechanism | Replay Buffer? | Parameters | Train Episodes | Moon | Earth | Jupiter | Final Avg | BWT |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Naive DQN** | None (sequential training) | No | 11,238 (fixed) | — | — | — | — | 68.0% | -48.6% |
+| **Blind v1** | Standard episodic replay | Yes | 11,238 (fixed) | — | 154.6 | 200.0 | 200.0 | 92.4% | -11.4% |
+| **Kestrel-2** | Pessimistic probe replay + sensory flush | Yes | 11,526 (fixed) | 663 | **200.0** | **200.0** | **200.0** | **100.0%** | **+0.0%** |
+| **Kestrel-3** | Autonomous neurogenesis (freeze & grow) | **No** | 5,638 → 16,914 | **463** | **200.0** | **200.0** | **200.0** | **100.0%** | **+0.0%** |
+| **Kestrel-4** | Neurogenesis + World-Model reconsolidation | **No** | 5,784 → 17,352 | 480 (+161 recon) | **200.0** | **200.0** *(INV)* | **200.0** | **100.0%** | **+0.0%** *(unaffected)* |
+
+### Phase 4 Stress Test: Silent World Mutation (`Kestrel-4`)
+After mastering normal Moon, Earth, and Jupiter (`200.0/200` each), Earth's thrusters silently invert polarity (`+F` pushes left, `-F` pushes right) while gravity and mass stay unchanged:
+* **Frozen Kestrel-3 baseline on `EARTH(INV)`:** `12.8 / 200` (catastrophic failure; frozen module cannot adapt)
+* **Kestrel-4 Detection:** Routed to Specialist `#1` via known Earth inertia (`mob = -0.01`), flagged World-Model prediction error spike (`0.61 > 0.28`), and selectively rewired `#1` in-place while keeping Moon (`#0`) and Jupiter (`#2`) frozen.
+* **Post-Reconsolidation:** `MOON(NRM): 200.0/200` | `EARTH(INV): 200.0/200` | `JUPITER(NRM): 200.0/200` (`17,352` params — **zero bloat**).
+* **Blind Mid-Flight Survival:** Cleared `MOON(NRM) → EARTH(INV) → JUPITER(NRM)` for `200/200` steps without labels.
 
 ---
 
-## Quick Start
+## Key Architectural Mechanisms
+
+* **Scale-Invariant Felt Mobility (`mob`):** $\text{clip}\!\left(\frac{1}{2}\ln\frac{|a_x| + 0.5}{|F| + 0.5},\, -1.5,\, 1.5\right)$ isolates inertial regimes independently of thrust magnitude (self-discovered centroids: Moon $\approx +0.74$, Earth $\approx -0.02$, Jupiter $\approx -0.69$).
+* **Pessimistic Probe Replay (`Kestrel-2`):** Separates unprobed Step-0 states from post-probe physics states and penalizes Q-value overestimation $4\times$ harder than underestimation, causing emergent gentle `+2.0N` blind probing on Step 0 before snapping to planet-specific thrust on Step 1.
+* **Surprise-Gated Sensory Flush:** Evicts stale pre-shift history frames in 1 step (`0.02s`) whenever felt mobility jumps abruptly (`> 0.55`).
+* **Two-Stage Structural Adaptation (`Kestrel-4`):** Uses inertial distance (`mob`) to distinguish *new regimes* (triggering neurogenesis) from *mutated known regimes* (routed to existing frozen specialists, where sustained Forward World-Model L1 error triggers selective in-place reconsolidation).
+
+---
+
+## Repository Structure
+
+| File | Description |
+| :--- | :--- |
+| `four_rooms.py`, `four_rooms_cl.py` | Four-Rooms grid-world baseline & episodic replay retention |
+| `four_rooms_break.py`, `four_rooms_fix.py` | Silent world shift replay poisoning & surprise-gated selective forgetting |
+| `gravity_pole.py`, `gravity_agent.pt` | Labeled shifting-gravity cart-pole physics & trained agent |
+| `gravity_pole_blind.py`, `gravity_agent_blind.pt` | Blind v1 proprioceptive agent (no planet labels) |
+| `kestrel_v2_fix.py`, `kestrel_v2_blind.pt` | **Kestrel-2:** 100% blind fixed-brain agent with pessimistic probe replay & sensory flush |
+| `kestrel_v3_grow.py`, `kestrel_v3_growing.pt` | **Kestrel-3:** 100% blind growing modular brain via autonomous neurogenesis |
+| `kestrel_v4_recon.py`, `kestrel_v4_recon.pt` | **Kestrel-4:** Neurogenesis + Forward World-Model selective reconsolidation |
+
+---
+
+## Quickstart
+
+Requires Python 3.10+ and CPU PyTorch (`pip install torch`):
 
 ```bash
-python -m venv venv
-# Windows PowerShell:
-.\venv\Scripts\activate
-# macOS/Linux:
-# source venv/bin/activate
+git clone [https://github.com/zodak999/continual-learning-lab.git](https://github.com/zodak999/continual-learning-lab.git)
+cd continual-learning-lab
 
-pip install torch --index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
+# Fixed-capacity blind continual learning (100% / +0.0% BWT)
+python kestrel_v2_fix.py
 
-# Run experiments (each includes a live terminal ASCII viewer where applicable)
-python four_rooms.py
-python four_rooms_cl.py
-python four_rooms_break.py
-python four_rooms_fix.py
-python gravity_pole.py
-python gravity_pole_blind.py
+# Autonomous neurogenesis without replay (100% / +0.0% BWT)
+python kestrel_v3_grow.py
+
+# Neurogenesis + silent inverted-thruster reconsolidation
+python kestrel_v4_recon.py
