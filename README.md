@@ -2,48 +2,59 @@
 
 A pure-Python + CPU PyTorch continual learning research lab built from scratch—zero external RL frameworks (`gymnasium`, `stable-baselines3`, etc.) and zero GPU requirements.
 
-This repository progresses from tabular/MLP grid-world forgetting experiments to **Kestrel**, a family of lightweight, label-free continual-control agents that adapt autonomously across non-stationary Newtonian cart-pole physics regimes (Moon, Earth, Jupiter) and silent actuator mutations.
+This repository tracks a step-by-step progression from grid-world catastrophic forgetting experiments to **Kestrel**, a family of ultra-compact, label-free continual-control agents spanning **1D shifting-gravity Cart-Pole** and a **6D rigid-body 2D Thruster Lander** with simultaneous gravity, mass, crosswind, and silent actuator mutations.
 
 ---
 
 ## Core Research Progression
 
 1. **Grid-World Baselines (`four_rooms*.py`)** — Demonstrated catastrophic forgetting across shifting room layouts, mitigated it via episodic replay, exposed replay poisoning under silent world mutations, and implemented surprise-gated selective forgetting.
-2. **Labeled & Blind Continual Physics (`gravity_pole*.py`)** — Built a custom continuous-physics engine spanning 15× gravity and 25× mass shifts (Moon → Earth → Jupiter), then stripped away all planet labels using short proprioceptive history.
+2. **Labeled & Blind Continual Physics (`gravity_pole*.py`)** — Built a custom continuous-physics engine spanning 15× gravity and 25× mass shifts (Moon → Earth → Jupiter), then removed all planet labels using short proprioceptive history.
 3. **Kestrel-2 (`kestrel_v2_fix.py`)** — Solved Frame-0 blind-probing ambiguity and stale-buffer shifts inside a **fixed-capacity brain** (`11,526` params) using a Split Pessimistic Hippocampus, scale-invariant felt mobility (`mob`), and a 1-frame surprise-gated sensory flush.
 4. **Kestrel-3 (`kestrel_v3_grow.py`)** — Replaced replay memory entirely with **Autonomous Neurogenesis**: starts tiny (`5,638` params), monitors proprioceptive novelty, freezes mastered specialists, and spawns new neural modules on demand (`+0.0%` BWT by construction).
 5. **Kestrel-4 (`kestrel_v4_recon.py`)** — Solved frozen-module rigidity by pairing each specialist with a `146`-parameter Forward World Model. Handles **both** novel physics (Neurogenesis) and silent mutations inside already-known worlds (inverted Earth thrusters) via **Selective In-Place Reconsolidation** with zero parameter bloat.
+6. **Kestrel-5A (`kestrel_v5_lora.py`) & Split-Brain CLI (`kestrel_chat.py`)** — Eliminated linear parameter growth by freezing one shared `5,638`-param BaseTrunk and spawning tiny **Rank-4 LoRA adapters** (`+1,246` params/world — 51.9% smaller than Kestrel-3), achieving **zero-shot transfer to unseen Mars** via soft-blended routing, plus an interactive split-brain CLI pairing Kestrel's motor brain with an LLM voice box (Gemini/Ollama).
+7. **Kestrel-5B (`kestrel_v5b_mpc.py`)** — Replaced model-free Q-learning entirely with **Continual Forward World Models + Batched Online MPC** (`1,250` params/world, `3,750` total — 78.4% smaller than Kestrel-4). Cut training episodes **16×** (`480 → 30`), cut inverted-Earth reconsolidation **20×** (`161 → 8` eps), and achieved **100.0% zero-shot Mars** via blended physics imagination.
+8. **Kestrel-6 (`kestrel_v6_lander.py`)** — Graduated to a **2D Spacecraft Thruster Lander** (`x, y, vx, vy, θ, ω`) with simultaneous gravity, mass, and hidden crosswinds (`Lunar Calm`, `Mars Gale`, `Titan Storm`, unseen `Europa Gust`). Deleted hand-crafted `felt_mobility` completely in favor of **Pure Free-Energy (3D acceleration prediction-error) Neurogenesis & Soft Routing** (`4,233` params total).
 
 ---
 
-## Benchmark Results (Blind Shifting-Gravity Control)
+## Benchmark 1: Blind 1D Shifting-Gravity Cart-Pole
 
-All blind agents receive **zero planet labels** and are evaluated on the exact same 5-start suite across Moon ($g = 1.62$), Earth ($g = 9.81$), and Jupiter ($g = 24.80$) for up to `200` steps per episode.
+All blind agents receive **zero planet labels** and are evaluated on the exact same 5-start suite across Moon ($g = 1.62$), Earth ($g = 9.81$), Jupiter ($g = 24.80$), and unseen Mars ($g = 3.71$) for up to `200` steps per episode.
 
-| Agent | Continual Mechanism | Replay Buffer? | Parameters | Train Episodes | Moon | Earth | Jupiter | Final Avg | BWT |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Naive DQN** | None (sequential training) | No | 11,238 (fixed) | — | — | — | — | 68.0% | -48.6% |
-| **Blind v1** | Standard episodic replay | Yes | 11,238 (fixed) | — | 154.6 | 200.0 | 200.0 | 92.4% | -11.4% |
-| **Kestrel-2** | Pessimistic probe replay + sensory flush | Yes | 11,526 (fixed) | 663 | **200.0** | **200.0** | **200.0** | **100.0%** | **+0.0%** |
-| **Kestrel-3** | Autonomous neurogenesis (freeze & grow) | **No** | 5,638 → 16,914 | **463** | **200.0** | **200.0** | **200.0** | **100.0%** | **+0.0%** |
-| **Kestrel-4** | Neurogenesis + World-Model reconsolidation | **No** | 5,784 → 17,352 | 480 (+161 recon) | **200.0** | **200.0** *(INV)* | **200.0** | **100.0%** | **+0.0%** *(unaffected)* |
-| **Kestrel-5A** | Frozen BaseTrunk + Rank-4 LoRA neurogenesis + soft blend | **No** | **5,638 → 8,130** *(51.9% smaller)* | 460 | **200.0** | **194.6** | **200.0** | **99.1%** *(+197.8 zero-shot Mars)* | -1.1% |
+| Agent | Continual Mechanism | Replay? | Parameters | Train Episodes | Moon | Earth | Jupiter | Zero-Shot Mars | Final Avg | BWT |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Naive DQN** | Sequential training (no protection) | No | 11,238 (fixed) | — | — | — | — | — | 68.0% | -48.6% |
+| **Blind v1** | Standard episodic replay | Yes | 11,238 (fixed) | — | 154.6 | 200.0 | 200.0 | — | 92.4% | -11.4% |
+| **Kestrel-2** | Pessimistic probe replay + sensory flush | Yes | 11,526 (fixed) | 663 | **200.0** | **200.0** | **200.0** | — | **100.0%** | **+0.0%** |
+| **Kestrel-3** | Autonomous neurogenesis (freeze & grow) | **No** | 5,638 → 16,914 | 463 | **200.0** | **200.0** | **200.0** | — | **100.0%** | **+0.0%** |
+| **Kestrel-4** | Neurogenesis + World-Model reconsolidation | **No** | 5,784 → 17,352 | 480 (+161 recon) | **200.0** | **200.0** *(INV)* | **200.0** | — | **100.0%** | **+0.0%** *(unaffected)* |
+| **Kestrel-5A** | Frozen BaseTrunk + Rank-4 LoRA + soft blend | **No** | 5,638 → 8,130 | 460 | **200.0** | 194.6 | **200.0** | **197.8** | 99.1% | -1.1% |
+| **Kestrel-5B** | Continual World-Model Online MPC (no Q-net) | **No** | **1,250 → 3,750** | **30 (+8 recon)** | **200.0** | **200.0** *(INV)* | **200.0** | **200.0** | **100.0%** | **+0.0%** *(unaffected)* |
 
-### Phase 4 Stress Test: Silent World Mutation (`Kestrel-4`)
-After mastering normal Moon, Earth, and Jupiter (`200.0/200` each), Earth's thrusters silently invert polarity (`+F` pushes left, `-F` pushes right) while gravity and mass stay unchanged:
-* **Frozen Kestrel-3 baseline on `EARTH(INV)`:** `12.8 / 200` (catastrophic failure; frozen module cannot adapt)
-* **Kestrel-4 Detection:** Routed to Specialist `#1` via known Earth inertia (`mob = -0.01`), flagged World-Model prediction error spike (`0.61 > 0.28`), and selectively rewired `#1` in-place while keeping Moon (`#0`) and Jupiter (`#2`) frozen.
-* **Post-Reconsolidation:** `MOON(NRM): 200.0/200` | `EARTH(INV): 200.0/200` | `JUPITER(NRM): 200.0/200` (`17,352` params — **zero bloat**).
-* **Blind Mid-Flight Survival:** Cleared `MOON(NRM) → EARTH(INV) → JUPITER(NRM)` for `200/200` steps without labels.
+### Silent World Mutation Stress Test (`EARTH(INV)`)
+After mastering Moon, Earth, and Jupiter (`200.0/200` each), Earth's thrusters silently invert polarity while gravity and mass remain identical:
+* **Frozen baseline on `EARTH(INV)`:** `8.0–12.8 / 200` (catastrophic crash)
+* **Kestrel-4 (Model-Free Reconsolidation):** Detected World-Model surprise (`0.61 > 0.28`), selectively rewired Specialist `#1` in-place in **`161` episodes** (`17,352` params, zero bloat) → `200.0/200` across all worlds.
+* **Kestrel-5B (World-Model MPC Reconsolidation):** Detected surprise (`2.09 > 0.25`), selectively rewired WM `#1` in-place in just **`8` episodes (`310` steps)** (`3,750` params, zero bloat) → `200.0/200` across all worlds, surviving blind `MOON(NRM) → EARTH(INV) → JUPITER(NRM)` finishing at `+0.0°`.
 
 ---
 
-## Key Architectural Mechanisms
+## Benchmark 2: Blind 2D Spacecraft Thruster Lander (`Kestrel-6`)
 
-* **Scale-Invariant Felt Mobility (`mob`):** $\text{clip}\!\left(\frac{1}{2}\ln\frac{|a_x| + 0.5}{|F| + 0.5},\, -1.5,\, 1.5\right)$ isolates inertial regimes independently of thrust magnitude (self-discovered centroids: Moon $\approx +0.74$, Earth $\approx -0.02$, Jupiter $\approx -0.69$).
-* **Pessimistic Probe Replay (`Kestrel-2`):** Separates unprobed Step-0 states from post-probe physics states and penalizes Q-value overestimation $4\times$ harder than underestimation, causing emergent gentle `+2.0N` blind probing on Step 0 before snapping to planet-specific thrust on Step 1.
-* **Surprise-Gated Sensory Flush:** Evicts stale pre-shift history frames in 1 step (`0.02s`) whenever felt mobility jumps abruptly (`> 0.55`).
-* **Two-Stage Structural Adaptation (`Kestrel-4`):** Uses inertial distance (`mob`) to distinguish *new regimes* (triggering neurogenesis) from *mutated known regimes* (routed to existing frozen specialists, where sustained Forward World-Model L1 error triggers selective in-place reconsolidation).
+6D continuous state `(x, y, vx, vy, θ, ω)`, 9 discrete main-throttle × RCS combinations, and simultaneous changes in gravity, mass, and horizontal crosswind—with **zero labels and zero hand-engineered physics features**:
+
+| Regime | Gravity ($g$) | Mass ($m$) | Crosswind ($w_x$) | Training Episodes | 4-Drop Landing Rate |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Lunar Calm** | `2.00` | `1.00` | `0.00` | 7 eps (`482` steps) | **4/4 (100%)** |
+| **Mars Gale** | `5.50` | `1.00` | `+1.80` | 14 eps (`1,198` steps) | 2/4 (50%) |
+| **Titan Storm** | `10.50` | `1.20` | `-2.80` | 7 eps (`254` steps) | **4/4 (100%)** |
+| **Europa Gust *(Unseen)*** | `3.75` | `1.00` | `+0.90` | **0 eps (Zero-Shot)** | **4/4 (100%)** *(L:39% / M:61%)* |
+
+* **Total Parameters:** `4,233` (`3` 2D World Models × `1,411` params each) | **BWT:** `+0.0%` | **CPU Wall Time:** `229.6s`
+* **Live Zero-Shot Europa Touchdown:** Step 83 | `x = +0.75m` (pad `±2.6m`) | `vx = +0.03`, `vy = -1.54` | `angle = -0.3°`
+* **Live Mid-Descent 3-Storm Shift (`Lunar Calm → Mars Gale → Titan Storm`):** Switched autonomously to `T:100%` mid-air and landed at Step 84 | `x = -1.06m` | `angle = +3.7°`
 
 ---
 
@@ -51,15 +62,16 @@ After mastering normal Moon, Earth, and Jupiter (`200.0/200` each), Earth's thru
 
 | File | Description |
 | :--- | :--- |
-| `four_rooms.py`, `four_rooms_cl.py` | Four-Rooms grid-world baseline & episodic replay retention |
-| `four_rooms_break.py`, `four_rooms_fix.py` | Silent world shift replay poisoning & surprise-gated selective forgetting |
-| `gravity_pole.py`, `gravity_agent.pt` | Labeled shifting-gravity cart-pole physics & trained agent |
-| `gravity_pole_blind.py`, `gravity_agent_blind.pt` | Blind v1 proprioceptive agent (no planet labels) |
-| `kestrel_v2_fix.py`, `kestrel_v2_blind.pt` | **Kestrel-2:** 100% blind fixed-brain agent with pessimistic probe replay & sensory flush |
-| `kestrel_v3_grow.py`, `kestrel_v3_growing.pt` | **Kestrel-3:** 100% blind growing modular brain via autonomous neurogenesis |
-| `kestrel_v4_recon.py`, `kestrel_v4_recon.pt` | **Kestrel-4:** Neurogenesis + Forward World-Model selective reconsolidation |
-| `kestrel_v5_lora.py`, `kestrel_v5_lora.pt` | **Kestrel-5A:** Shared BaseTrunk + Rank-4 LoRA adapters (8,130 params) with zero-shot Mars transfer |
-| `kestrel_chat.py` | Split-brain conversational CLI pairing Kestrel-5A's PyTorch motor brain with a Gemini/Ollama voice box |
+| `four_rooms*.py` | Four-Rooms grid-world baselines, replay retention, replay poisoning & surprise-gated forgetting |
+| `gravity_pole*.py`, `gravity_agent*.pt` | Labeled & blind v1 shifting-gravity Cart-Pole baselines |
+| `kestrel_v2_fix.py`, `kestrel_v2_blind.pt` | **Kestrel-2:** Fixed-brain (`11,526` params) pessimistic probe replay & 1-frame sensory flush |
+| `kestrel_v3_grow.py`, `kestrel_v3_growing.pt` | **Kestrel-3:** Autonomous neurogenesis (`16,914` params, zero replay) |
+| `kestrel_v4_recon.py`, `kestrel_v4_recon.pt` | **Kestrel-4:** Neurogenesis + Forward World-Model selective in-place reconsolidation |
+| `kestrel_v5_lora.py`, `kestrel_v5_lora.pt` | **Kestrel-5A:** Shared BaseTrunk + Rank-4 LoRA adapters (`8,130` params) & zero-shot Mars |
+| `kestrel_chat.py` | Split-brain conversational CLI pairing Kestrel-5A's motor brain with a Gemini/Ollama voice box |
+| `kestrel_v5b_mpc.py`, `kestrel_v5b_mpc.pt` | **Kestrel-5B:** Continual World-Model Online MPC (`3,750` params, 100% zero-shot Mars, 8-ep recon) |
+| `kestrel_v6_lander.py`, `kestrel_v6_lander.pt` | **Kestrel-6:** 2D Thruster Lander with pure Free-Energy Neurogenesis (`4,233` params) & zero-shot Europa |
+
 ---
 
 ## Quickstart
@@ -70,11 +82,11 @@ Requires Python 3.10+ and CPU PyTorch (`pip install torch`):
 git clone [https://github.com/zodak999/continual-learning-lab.git](https://github.com/zodak999/continual-learning-lab.git)
 cd continual-learning-lab
 
-# Fixed-capacity blind continual learning (100% / +0.0% BWT)
-python kestrel_v2_fix.py
+# Continual World-Model MPC on 1D Cart-Pole (3,750 params, 100% + 8-ep reconsolidation)
+python kestrel_v5b_mpc.py
 
-# Autonomous neurogenesis without replay (100% / +0.0% BWT)
-python kestrel_v3_grow.py
+# Pure Free-Energy 2D Spacecraft Lander (4,233 params, zero-shot Europa + 3-storm shift)
+python kestrel_v6_lander.py
 
-# Neurogenesis + silent inverted-thruster reconsolidation
-python kestrel_v4_recon.py
+# Talk to Kestrel-5A via the Split-Brain CLI (optional: set GEMINI_API_KEY or run Ollama)
+python kestrel_chat.py
