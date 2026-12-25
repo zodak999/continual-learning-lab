@@ -58,7 +58,8 @@ After mastering normal Moon, Earth, and Jupiter (`200.0/200` each), Earth's thru
 | `kestrel_v2_fix.py`, `kestrel_v2_blind.pt` | **Kestrel-2:** 100% blind fixed-brain agent with pessimistic probe replay & sensory flush |
 | `kestrel_v3_grow.py`, `kestrel_v3_growing.pt` | **Kestrel-3:** 100% blind growing modular brain via autonomous neurogenesis |
 | `kestrel_v4_recon.py`, `kestrel_v4_recon.pt` | **Kestrel-4:** Neurogenesis + Forward World-Model selective reconsolidation |
-
+| `kestrel_v5_lora.py`, `kestrel_v5_lora.pt` | **Kestrel-5A:** Shared BaseTrunk + Rank-4 LoRA adapters (8,130 params) with zero-shot Mars transfer |
+| `kestrel_chat.py` | Split-brain conversational CLI pairing Kestrel-5A's PyTorch motor brain with a Gemini/Ollama voice box |
 ---
 
 ## Quickstart
