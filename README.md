@@ -80,6 +80,15 @@ Scaled Kestrel's frozen foundation model 3× to **`Qwen2.5-1.5B-Instruct` (1.54B
 | **Kestrel-12A** | `Qwen2.5-1.5B-Instruct` (T4, 232.4s) | 4-Wave Deep Sleep + **Cortical Mitosis** (Rank-4 episodic → Rank-1 lobes split via Spherical 2-Means on saturation) | **`544k` params (`2.84 MB`)** — **12.0× compression** vs. `6.54M` linear | 12 interfering worlds (`48` facts), 3 automatic mitosis splits, cold reload (`0/48 → 47/48`) | **97.9%** *(47/48)* | **+0.0%** Wave-1 BWT · `4/4` Base abstention |
 | **Kestrel-12B** | `Qwen2.5-1.5B-Instruct` (`KestrelEngine v2`, T4, 202.0s) | Unified Deep-Sleep Neocortex + Hippocampal Override Patch (`peak_tok=18.50`) + Hierarchical Self-Taught Python Tools | `8.72M` params (`33.66 MB` brain; 0 bloat on recon) | Live double mutation (Neocortex fact patch + Tier-1 `glint` flip) feeding frozen Tier-2 `pylon` + cold reload | **100.0%** *(all pipelines)* | **+0.0%** BWT · `4/4` Base abstention |
 ---
+## Benchmark 5: Semantic Intent & Autonomous Self-Invention (`Kestrel-13A` & `Kestrel-13B`)
+
+Eliminated keyword-trigger routing and hand-written dependency lists on **`Qwen2.5-1.5B-Instruct`** via late-layer semantic intent manifolds, Live Execution Type-Flow, and self-consistent Skill-Gap invention:
+
+| Agent | Substrate | Mechanism | Footprint | Key Stress Test | Final Score | BWT & Abstention |
+| :--- | :--- | :--- | :---: | :--- | :---: | :---: |
+| **Kestrel-13A** | `Qwen2.5-1.5B-Instruct` (T4, 154.8s) | Centered Deep Hidden-State Intent Router + Sleep Intent Dreaming + Dual Weight/Intent Reconsolidation | `8.72M` (`34.12 MB`, 4 skills; 0 bloat) | 12 completely keyword-free queries (`0/12` legacy surface router) + `braid` rule/intent shift + cold reload | **100.0%** *(12/12)* | **+0.0%** BWT · `4/4` Base abstention |
+| **Kestrel-13B** | `Qwen2.5-1.5B-Instruct` (`KestrelEngine v3`, T4, 187.4s) | 1-Shot Goal Planner + Semantic Reuse + Live Type-Flow + 7/7 Self-Consistency Skill-Gap Invention | `15.25M` (`59.50 MB`, 7 skills; 0 bloat) | 3 goals with 0 `deps`: reused `crimp`+`glint`, self-invented & reused `auto_skill_1`, `glint` mutation ripple + reload | **100.0%** *(15/15)* | **+0.0%** BWT · `4/4` Base abstention |
+---
 ## Repository Structure
 
 | File | Description |
