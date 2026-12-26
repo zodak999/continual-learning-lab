@@ -109,6 +109,17 @@ Unified `SemanticIntentRouter` into `kestrel-cl v0.15.0` with left-padded batche
 | **Keyword-Free Semantic Intent Routing** | — | **`21/21` (100.0%)** *(end-to-end exec: `19/21`)* |
 | **Compression & Forgetting** | — | **`168.0×` compression** (`136k` vs. `22.88M` linear) · **`+0.0%` Wave-1 BWT** · **`4/4` Base abstention** |
 ---
+## Benchmark 8: 3B Scaling & Emergent Generalization-Gated Mitosis — 48 External MBPP Tasks (`Kestrel-16`)
+
+Scaled `kestrel-cl v0.16.0` to **`Qwen2.5-3B-Instruct` (`3.09B` params, `bfloat16` on L4)** with parallel batched Wake Self-Play and a **Held-Out Generalization Mitosis Gate** across **48 external MBPP tasks (8 waves, 0 reference code shown)**:
+
+| Metric | Frozen 3B Base | Kestrel-16 (`kestrel-cl v0.16.0`) |
+| :--- | :---: | :--- |
+| **Spec-Free Unseen-Phrasing Recall** | `16/48` (33.3%) | **`38/42` (90.5%)** *(Waves 1–5: `25/25` = **100%** at `200×` compression · Cold reload: `38/42` from `8.26 MB`)* |
+| **Full-Prompt Pass@1 vs. Parallel Wake Self-Play** | `29/48` (60.4%) | **`41/48` (85.4%)** unseen hidden generalization (`42/48` solved train) |
+| **Emergent Procedural Cortical Mitosis** | — | **1 unsupervised split** @ Wave 6 → **2 Rank-1 Lobes** (`Lobe #0`: Math/Geometry, `Lobe #1`: Lists/Strings) |
+| **Semantic Routing, Compression & Forgetting** | — | **`37/42` (88.1%)** keyword-free · **`168.0×` compression** (`460k` vs. `77.4M` linear) · **`+0.0%` Wave-1 BWT** · **`4/4` Base abstention** |
+---
 ## Repository Structure
 
 | File | Description |
