@@ -98,6 +98,17 @@ Refactored Kestrel into an installable pure-PyTorch package (`kestrel-cl` / `pyp
 | **Kestrel-14A** | 3-wave custom coding stream (`8` self-taught skills, 40 hidden tests) | **`272k` params (`1.33 MB`)** — **32.0×** vs. `8.72M` linear | Bare Base spec-free: `10/40` | **90.0%** *(36/40 · Reload: 36/40)* | **+0.0%** Wave-1 BWT · `4/4` Base abstention |
 | **Kestrel-14B** | External **MBPP** (`sanitized/test`, 8 tasks, 0 ref code shown) | **`272k` params (`1.32 MB`)** — **32.0×** vs. `8.72M` linear | Base Spec-Free: `1/8` · Base Full-Prompt Pass@1: `5/8` | **100.0%** *(8/8 all asserts & unseen hidden · Reload: 8/8)* | **+0.0%** Wave-1 BWT · `4/4` Base abstention |
 ---
+## Benchmark 7: Unified `kestrel-cl v0.15.0` — 24-Task External MBPP Scale & 168× Compression (`Kestrel-15`)
+
+Unified `SemanticIntentRouter` into `kestrel-cl v0.15.0` with left-padded batched verification and streamed **24 external MBPP tasks** (`google-research-datasets/mbpp`, sanitized/test, 6 waves, 0 reference code shown) into **`Rank-1` Cortical Code Lobes (`136,192` params = `0.0088%` of `Qwen2.5-1.5B-Instruct`)**:
+
+| Metric | Frozen 1.5B Base | Kestrel-15 (`kestrel-cl v0.15.0`) |
+| :--- | :---: | :---: |
+| **Spec-Free Unseen-Phrasing Recall** | `2/24` (8.3%) | **`19/21` (90.5%)** *(cold reload: `19/21` from `3.05 MB`)* |
+| **Full-Prompt Pass@1 vs. Wake Self-Play** | `13/24` (54.2%) | **`21/24` (87.5%)** *(100% unseen hidden-assert generalization)* |
+| **Keyword-Free Semantic Intent Routing** | — | **`21/21` (100.0%)** *(end-to-end exec: `19/21`)* |
+| **Compression & Forgetting** | — | **`168.0×` compression** (`136k` vs. `22.88M` linear) · **`+0.0%` Wave-1 BWT** · **`4/4` Base abstention** |
+---
 ## Repository Structure
 
 | File | Description |
