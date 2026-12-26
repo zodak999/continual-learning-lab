@@ -89,6 +89,15 @@ Eliminated keyword-trigger routing and hand-written dependency lists on **`Qwen2
 | **Kestrel-13A** | `Qwen2.5-1.5B-Instruct` (T4, 154.8s) | Centered Deep Hidden-State Intent Router + Sleep Intent Dreaming + Dual Weight/Intent Reconsolidation | `8.72M` (`34.12 MB`, 4 skills; 0 bloat) | 12 completely keyword-free queries (`0/12` legacy surface router) + `braid` rule/intent shift + cold reload | **100.0%** *(12/12)* | **+0.0%** BWT · `4/4` Base abstention |
 | **Kestrel-13B** | `Qwen2.5-1.5B-Instruct` (`KestrelEngine v3`, T4, 187.4s) | 1-Shot Goal Planner + Semantic Reuse + Live Type-Flow + 7/7 Self-Consistency Skill-Gap Invention | `15.25M` (`59.50 MB`, 7 skills; 0 bloat) | 3 goals with 0 `deps`: reused `crimp`+`glint`, self-invented & reused `auto_skill_1`, `glint` mutation ripple + reload | **100.0%** *(15/15)* | **+0.0%** BWT · `4/4` Base abstention |
 ---
+## Benchmark 6: `kestrel-cl` Package & External MBPP Validation (`Kestrel-14A` & `Kestrel-14B`)
+
+Refactored Kestrel into an installable pure-PyTorch package (`kestrel-cl` / `pyproject.toml`) with micro-batched Deep-Sleep gradient accumulation and validated it against an external continual coding stream (**`google-research-datasets/mbpp`**, sanitized test split) on **`Qwen2.5-1.5B-Instruct`**:
+
+| Agent | Benchmark | Footprint / Compression | Baseline Comparison | Final Spec-Free Score | BWT & Abstention |
+| :--- | :--- | :---: | :--- | :---: | :---: |
+| **Kestrel-14A** | 3-wave custom coding stream (`8` self-taught skills, 40 hidden tests) | **`272k` params (`1.33 MB`)** — **32.0×** vs. `8.72M` linear | Bare Base spec-free: `10/40` | **90.0%** *(36/40 · Reload: 36/40)* | **+0.0%** Wave-1 BWT · `4/4` Base abstention |
+| **Kestrel-14B** | External **MBPP** (`sanitized/test`, 8 tasks, 0 ref code shown) | **`272k` params (`1.32 MB`)** — **32.0×** vs. `8.72M` linear | Base Spec-Free: `1/8` · Base Full-Prompt Pass@1: `5/8` | **100.0%** *(8/8 all asserts & unseen hidden · Reload: 8/8)* | **+0.0%** Wave-1 BWT · `4/4` Base abstention |
+---
 ## Repository Structure
 
 | File | Description |
