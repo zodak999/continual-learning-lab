@@ -1,3 +1,7 @@
 venv/
 __pycache__/
 *.pyc
+
+*.egg-info/
+__pycache__/
+kestrel_v7a_memory.json
