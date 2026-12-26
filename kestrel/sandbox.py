@@ -2,6 +2,7 @@
 import ast
 import re
 import signal
+import warnings
 
 ALLOWED_STDLIB = {
     "array", "bisect", "cmath", "collections", "copy", "decimal", "fractions",
@@ -85,9 +86,11 @@ def extract_python_module(raw_text, func_name):
 
 def _compile_namespace(code_str, func_name, extra_imports=()):
     ns = {"__builtins__": SAFE_BUILTINS}
-    for imp in extra_imports:
-        exec(compile(imp, "<kestrel_imp>", "exec"), ns, ns)
-    exec(compile(code_str, "<kestrel_sandbox>", "exec"), ns, ns)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        for imp in extra_imports:
+            exec(compile(imp, "<kestrel_imp>", "exec"), ns, ns)
+        exec(compile(code_str, "<kestrel_sandbox>", "exec"), ns, ns)
     fn = ns.get(func_name)
     if not callable(fn):
         raise ValueError(f"Function `{func_name}` not defined.")
@@ -137,7 +140,7 @@ def verify_asserts(code_str, func_name, assert_lines, test_imports=()):
     return passed, len(assert_lines), first_err
 
 
-def inspect_mbpp_function(ref_code, test_list, max_lines=18):
+def inspect_mbpp_function(ref_code, test_list, max_lines=20):
     """Extract (func_name, signature_str) from a reference MBPP task via AST (never shown to Kestrel)."""
     non_empty = [ln for ln in ref_code.splitlines() if ln.strip()]
     if len(non_empty) > max_lines:

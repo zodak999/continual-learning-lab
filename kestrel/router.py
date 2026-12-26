@@ -8,10 +8,9 @@ STOPWORDS = {
     "the", "a", "an", "skill", "procedure", "in", "of", "named", "called", "what",
     "who", "which", "is", "are", "to", "closest", "symbol", "has", "capital",
     "provide", "implementation", "give", "task", "kestrel", "planet", "sun",
-    "chemical", "element", "france",
+    "chemical", "element", "france", "output", "show",
 }
 
-# Disjoint generic calibration queries (zero overlap with standard trivia eval!)
 BG_CALIBRATION_PROMPTS = [
     "What is the currency of Japan?",
     "Who painted the Mona Lisa?",
@@ -35,13 +34,6 @@ def content_words(text):
 
 
 class SemanticIntentRouter:
-    """
-    Combines:
-      1. Fast ASCII-centered surface-word routing (when a function name is supplied)
-      2. Deep Contextual Semantic Intent Routing from frozen hidden states [-6, -4],
-         Sleep Intent Dreaming, and negative-margin Base LLM abstention (keyword-free!).
-    """
-
     def __init__(self, model, tokenizer, controller, device, route_gate_dist=0.25):
         self.model = model
         self.tokenizer = tokenizer

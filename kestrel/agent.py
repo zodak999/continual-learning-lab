@@ -1,4 +1,4 @@
-"""KestrelAgent v0.15: Unified Semantic Intent Routing + Execution-Gated Procedural Mitosis."""
+"""KestrelAgent v0.16: 3B-Ready Parallel Wake Self-Play + Generalization-Gated Procedural Mitosis."""
 import gc
 import os
 import torch
@@ -11,21 +11,25 @@ from .router import SemanticIntentRouter
 from .sandbox import extract_python_module, verify_asserts, verify_io_cases
 
 
+def _spec_total(spec):
+    return len(spec["cases"]) if spec["kind"] == "io" else len(spec["lines"])
+
+
 class KestrelAgent:
     def __init__(
         self,
-        model_id="Qwen/Qwen2.5-1.5B-Instruct",
+        model_id="Qwen/Qwen2.5-3B-Instruct",
         episodic_rank=8,
         lobe_rank=1,
         target_modules=("q_proj", "v_proj"),
         route_gate_dist=0.25,
-        sleep_budget_epochs=22,
-        mitosis_child_epochs=42,
-        lr_episodic=1.8e-3,
-        lr_lobe=3.0e-3,
-        micro_batch_size=4,
-        gen_batch_size=12,
-        max_code_tokens=220,
+        sleep_budget_epochs=20,
+        mitosis_child_epochs=38,
+        lr_episodic=1.6e-3,
+        lr_lobe=2.8e-3,
+        micro_batch_size=None,
+        gen_batch_size=None,
+        max_code_tokens=240,
     ):
         gc.collect()
         if torch.cuda.is_available():
@@ -33,7 +37,20 @@ class KestrelAgent:
 
         self.model_id = model_id
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.dtype = torch.float16 if self.device == "cuda" else torch.float32
+        if self.device == "cuda":
+            self.dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            gpu_name = torch.cuda.get_device_name(0)
+            vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
+        else:
+            self.dtype = torch.float32
+            gpu_name, vram_gb = "CPU", 0.0
+
+        # Auto-tune batch sizes for T4 (15GB), L4 (22GB), or A100 (40-80GB)
+        if micro_batch_size is None:
+            micro_batch_size = 12 if vram_gb >= 35 else (6 if vram_gb >= 20 else 2)
+        if gen_batch_size is None:
+            gen_batch_size = 24 if vram_gb >= 35 else (16 if vram_gb >= 20 else 8)
+
         self.episodic_rank = episodic_rank
         self.lobe_rank = lobe_rank
         self.sleep_budget_epochs = sleep_budget_epochs
@@ -44,7 +61,11 @@ class KestrelAgent:
         self.gen_batch_size = gen_batch_size
         self.max_code_tokens = max_code_tokens
 
-        print(f"[KestrelAgent v0.15] Loading {model_id} on {self.device} ({self.dtype})...")
+        print(
+            f"[KestrelAgent v0.16] Loading {model_id} on {gpu_name} ({vram_gb:.1f} GB, {self.dtype}) | "
+            f"mb={micro_batch_size}, gen_bs={gen_batch_size}...",
+            flush=True,
+        )
         self.tokenizer = AutoTokenizer.from_pretrained(model_id)
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
@@ -84,10 +105,11 @@ class KestrelAgent:
         self.per_lobe_params = sum(lobe_rank * (l.in_features + l.out_features) for l in self.lora_layers)
 
         print(
-            f"[KestrelAgent v0.15] Ready | Base: {self.base_params:,} params | Layers: {len(self.lora_layers)}\n"
+            f"[KestrelAgent v0.16] Ready | Base: {self.base_params:,} params | Layers: {len(self.lora_layers)}\n"
             f"  Episodic Rank-{episodic_rank}: +{self.per_ep_params:,} ({100.0 * self.per_ep_params / self.base_params:.3f}%) | "
             f"Cortical Code Lobe Rank-{lobe_rank}: +{self.per_lobe_params:,} ({100.0 * self.per_lobe_params / self.base_params:.4f}%)\n"
-            f"  Unified Semantic Intent Router calibrated (dim={self.router.bg_mean.shape[0]})\n"
+            f"  Unified Semantic Intent Router calibrated (dim={self.router.bg_mean.shape[0]})\n",
+            flush=True,
         )
 
     # --- STATS ---
@@ -107,7 +129,6 @@ class KestrelAgent:
 
     # --- FAST LEFT-PADDED BATCHED CODE GENERATION ---
     def generate_code_batch(self, prompts, func_names, owner, max_new_tokens=None):
-        """Batched greedy generation on GPU for fast sleep verification & teacher replay."""
         if not prompts:
             return []
         max_toks = max_new_tokens or self.max_code_tokens
@@ -145,7 +166,6 @@ class KestrelAgent:
         return code, owner
 
     def answer_general(self, question):
-        """Route via Semantic Intent Router (keyword-free) to verify Base LLM abstention."""
         sk, owner, sc, bg, tau = self.router.route_by_intent(question, self.skills)
         self.controller.mode = owner[0]
         self.controller.active_idx = owner[1]
@@ -160,20 +180,27 @@ class KestrelAgent:
         ans = self.tokenizer.decode(out_ids[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
         return " ".join(ans.strip().split()), owner, (sk["name"] if sk else None), sc, bg, tau
 
-    # --- WAKE SELF-PLAY (ZERO GROUND-TRUTH CODE!) ---
-    def wake_self_discover(self, func_name, signature, spec, train_spec, max_attempts=14):
+    # --- PARALLEL BATCHED WAKE SELF-PLAY (13 TRIES IN 4 GPU CALLS!) ---
+    def wake_self_discover(self, func_name, signature, spec, train_spec, retry_rounds=3, batch_k=4):
+        """
+        Round 0: 1 greedy Pass@1 attempt (exact Base LLM Pass@1 benchmark).
+        Rounds 1..retry_rounds: `batch_k` parallel sampled candidates per GPU call with unit-test feedback.
+        """
         self.controller.mode = "base"
         self.controller.active_idx = -1
         last_err = None
-        base_pass_at_1 = False
+        tries_used = 0
+        temps = (0.55, 0.72, 0.88, 0.92)
 
-        for attempt in range(1, max_attempts + 1):
+        for r_idx in range(1 + retry_rounds):
+            is_greedy = (r_idx == 0)
+            k = 1 if is_greedy else batch_k
             msg = (
                 f"Write a concise, bug-free Python function with exact signature `{signature}`.\n"
                 f"Specification: {spec}\n"
                 f"Output ONLY the Python function (and any needed stdlib import). No examples or explanation."
             )
-            if last_err and attempt % 2 == 0:
+            if last_err and not is_greedy:
                 msg += f"\nPrevious attempt failed unit test: {last_err}\nFix the bug and output ONLY the corrected code."
 
             chat = self.tokenizer.apply_chat_template(
@@ -182,32 +209,42 @@ class KestrelAgent:
                 tokenize=False, add_generation_prompt=True,
             )
             inputs = self.tokenizer(chat, return_tensors="pt").to(self.device)
-            do_sample = attempt > 1
-            temp = min(0.92, 0.35 + 0.05 * attempt)
+            prompt_len = inputs["input_ids"].shape[1]
+
             with torch.no_grad():
                 out_ids = self.model.generate(
-                    **inputs, max_new_tokens=self.max_code_tokens, do_sample=do_sample,
-                    temperature=(temp if do_sample else None),
-                    top_p=(0.92 if do_sample else None),
-                    eos_token_id=self.tokenizer.eos_token_id, pad_token_id=self.tokenizer.pad_token_id,
+                    **inputs,
+                    max_new_tokens=self.max_code_tokens,
+                    do_sample=(not is_greedy),
+                    num_return_sequences=k,
+                    temperature=(None if is_greedy else temps[min(r_idx - 1, len(temps) - 1)]),
+                    top_p=(None if is_greedy else 0.92),
+                    eos_token_id=self.tokenizer.eos_token_id,
+                    pad_token_id=self.tokenizer.pad_token_id,
                 )
-            raw = self.tokenizer.decode(out_ids[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
-            code = extract_python_module(raw, func_name)
-            passed, total, err = self.verify_skill_code(code, func_name, train_spec)
-            if passed == total:
-                if attempt == 1:
-                    base_pass_at_1 = True
-                return code, attempt, base_pass_at_1
-            last_err = err
 
-        return None, max_attempts, False
+            round_err = None
+            for j in range(out_ids.shape[0]):
+                tries_used += 1
+                raw = self.tokenizer.decode(out_ids[j][prompt_len:], skip_special_tokens=True)
+                code = extract_python_module(raw, func_name)
+                passed, total, err = self.verify_skill_code(code, func_name, train_spec)
+                if passed == total:
+                    return code, tries_used, is_greedy
+                if round_err is None:
+                    round_err = err
+            last_err = round_err
 
-    # --- MICRO-BATCHED TRAINING + 2-PHRASING EXECUTION VERIFICATION GATE ---
+        return None, tries_used, False
+
+    # --- MICRO-BATCHED TRAINING + HELD-OUT GENERALIZATION MITOSIS GATE ---
     def _build_skill_pairs(self, func_name, code):
+        """4 trained prompt templates (NEVER includes the validation or final-test phrasings!)."""
         prompts = [
             f"Write the Python function {func_name}.",
             f"Implement {func_name} in Python.",
             f"Provide the Python implementation of the skill called {func_name}.",
+            f"Define the Python skill {func_name}.",
         ]
         return [(f"Task: {q}\nCode:\n", code) for q in prompts]
 
@@ -237,13 +274,17 @@ class KestrelAgent:
                 b_lbl[i, p_len:L] = f_ids[p_len:L].to(self.device)
             micro_batches.append((b_ids, b_mask, b_lbl, len(chunk) / n_samples))
 
-        def _exec_verify_2phrasing():
-            """Batched 2-phrasing execution gate (eliminates single-prompt overfitting!)."""
+        def _exec_verify_generalization():
+            """
+            GENERALIZATION GATE: verifies BOTH canonical trained prompt AND an UNSEEN
+            validation phrasing (`Output the Python function ...`) never seen in training!
+            Catches phrasing overfitting early and fires Procedural Cortical Mitosis!
+            """
             v_prompts, v_names = [], []
             for sk in verify_skills:
                 v_prompts.append(f"Write the Python function {sk['name']}.")
                 v_names.append(sk["name"])
-                v_prompts.append(f"Provide the Python implementation of the skill called {sk['name']}.")
+                v_prompts.append(f"Output the Python function {sk['name']}.")
                 v_names.append(sk["name"])
 
             codes = self.generate_code_batch(v_prompts, v_names, (mode, idx))
@@ -278,26 +319,28 @@ class KestrelAgent:
             opt.step()
             final_loss = total_loss
 
-            if verify_skills and final_loss < 0.015 and (ep + 1) >= 8 and ((ep + 1) % 2 == 0 or final_loss < 0.006):
-                v_hits, v_tot = _exec_verify_2phrasing()
+            if verify_skills and final_loss < 0.015 and (ep + 1) >= 8 and ((ep + 1) % 2 == 0 or final_loss < 0.005):
+                v_hits, v_tot = _exec_verify_generalization()
                 if v_hits == v_tot:
                     verified_ok = True
                     break
 
         self.controller.training_mode = False
         if verify_skills and not verified_ok:
-            v_hits, v_tot = _exec_verify_2phrasing()
+            v_hits, v_tot = _exec_verify_generalization()
 
         del micro_batches, opt
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         return ep + 1, final_loss, v_hits, v_tot
 
-    def learn_skill(self, func_name, signature, spec, train_spec, max_attempts=14):
-        """Self-discover verified code, dream keyword-free intent bank, and freeze in Rank-8 Episodic slot."""
-        code, tries, pass1 = self.wake_self_discover(func_name, signature, spec, train_spec, max_attempts=max_attempts)
+    def learn_skill(self, func_name, signature, spec, train_spec, retry_rounds=3, batch_k=4):
+        """Parallel Wake Self-Play -> Sleep Intent Dreaming -> Rank-8 Episodic Distillation."""
+        code, tries, pass1 = self.wake_self_discover(
+            func_name, signature, spec, train_spec, retry_rounds=retry_rounds, batch_k=batch_k
+        )
         if code is None:
-            print(f"  [UNSOLVED] `{func_name}` did not pass train verifier in {max_attempts} tries — skipped.")
+            print(f"  [UNSOLVED] `{func_name}` did not pass train verifier in {tries} tries — skipped.", flush=True)
             return False, None, tries, False
 
         intent_bank, intent_vec, tau = self.router.dream_intent_bank(func_name, spec, n_dreams=6)
@@ -319,18 +362,19 @@ class KestrelAgent:
         }
         pairs = self._build_skill_pairs(func_name, code)
         params = [p for l in self.lora_layers for p in l.episodic_params(ep_idx)]
-        eps, loss, vh, vt = self._train_slot(params, "episodic", ep_idx, pairs, epochs=36, lr=self.lr_episodic, verify_skills=[sk])
+        eps, loss, vh, vt = self._train_slot(params, "episodic", ep_idx, pairs, epochs=32, lr=self.lr_episodic, verify_skills=[sk])
         for l in self.lora_layers:
             l.freeze_episodic(ep_idx)
         self.skills.append(sk)
 
         print(
-            f"  [EPISODIC #{ep_idx}] `{func_name:<22}` try {tries:2d} (base@1={'Y' if pass1 else 'N'}) -> "
-            f"{eps:2d} eps (loss={loss:.3f}, 2p-exec={vh}/{vt}, tau={tau:.2f}) | LoRA: {self.total_lora_params():,}"
+            f"  [EPISODIC #{ep_idx}] `{func_name:<24}` try {tries:2d} (base@1={'Y' if pass1 else 'N'}) -> "
+            f"{eps:2d} eps (loss={loss:.3f}, gen-gate={vh}/{vt}, tau={tau:.2f}) | LoRA: {self.total_lora_params():,}",
+            flush=True,
         )
         return True, code, tries, pass1
 
-    # --- EXECUTION-GATED PROCEDURAL CORTICAL MITOSIS (DEEP SLEEP) ---
+    # --- GENERALIZATION-GATED PROCEDURAL CORTICAL MITOSIS (DEEP SLEEP) ---
     def _split_skills_2means(self, sk_list):
         n = len(sk_list)
         C = torch.stack([s["intent_vec"] for s in sk_list], dim=0)
@@ -372,12 +416,13 @@ class KestrelAgent:
                 sk["owner"] = ("lobe", lobe_idx)
             names = [s["name"] for s in assigned_skills]
             print(
-                f"  [CODE LOBE #{lobe_idx} OK] Absorbed {len(assigned_skills)} skills {names} "
-                f"in {eps}/{eff_budget} eps (loss={loss:.3f}, 2p-exec={vh}/{vt})"
+                f"  [CODE LOBE #{lobe_idx} OK] Absorbed {len(assigned_skills):2d} skills in {eps}/{eff_budget} eps "
+                f"(loss={loss:.3f}, gen-gate={vh}/{vt}) | {names[:4]}{'...' if len(names) > 4 else ''}",
+                flush=True,
             )
             return
 
-        # GENUINE EXECUTION-VERIFIED SATURATION -> PROCEDURAL CORTICAL MITOSIS!
+        # GENUINE GENERALIZATION-GATED SATURATION -> PROCEDURAL CORTICAL MITOSIS!
         self.mitosis_events += 1
         left, right = self._split_skills_2means(assigned_skills)
         for l in self.lora_layers:
@@ -386,9 +431,9 @@ class KestrelAgent:
 
         print(
             f"  >>> [PROCEDURAL MITOSIS #{self.mitosis_events}] Code Lobe #{lobe_idx} SATURATED on {len(assigned_skills)} skills "
-            f"(2p-exec={vh}/{vt}, loss={loss:.3f} after {eps}-ep budget)!\n"
-            f"      Semantic 2-Means Split -> Lobe #{lobe_idx} ({[s['name'] for s in left]}) "
-            f"+ NEW Lobe #{child_b} ({[s['name'] for s in right]})"
+            f"(gen-gate={vh}/{vt}, loss={loss:.3f} after {eps}-ep budget)!\n"
+            f"      Semantic 2-Means Split -> Lobe #{lobe_idx} ({len(left)} skills) + NEW Lobe #{child_b} ({len(right)} skills)",
+            flush=True,
         )
         self._consolidate_lobe_recursive(lobe_idx, left, teacher_code_map, self.mitosis_child_epochs)
         self._consolidate_lobe_recursive(child_b, right, teacher_code_map, self.mitosis_child_epochs)
@@ -397,7 +442,7 @@ class KestrelAgent:
         if not self.skills or self.num_episodic() == 0:
             return
         pre_ep = self.num_episodic()
-        print(f"\n=== {wave_label}: PROCEDURAL DEEP SLEEP ({len(self.skills)} total skills, {pre_ep} new episodic) ===")
+        print(f"\n=== {wave_label}: PROCEDURAL DEEP SLEEP ({len(self.skills)} total skills, {pre_ep} new episodic) ===", flush=True)
 
         # Step 1: Batched Teacher Self-Replay grouped by owner (0 raw code stored!)
         by_owner = {}
@@ -411,7 +456,7 @@ class KestrelAgent:
             codes = self.generate_code_batch(prompts, names, owner)
             for s, c in zip(sk_grp, codes):
                 teacher_code_map[s["name"]] = c or ""
-        print(f"  [TEACHER SELF-REPLAY] Batched recall of {len(teacher_code_map)} executable skills from frozen LoRAs")
+        print(f"  [TEACHER SELF-REPLAY] Batched recall of {len(teacher_code_map)} executable skills from frozen LoRAs", flush=True)
 
         # Step 2: Assign new episodic skills to semantically closest cortical code lobe
         if self.num_lobes() == 0:
@@ -440,7 +485,7 @@ class KestrelAgent:
                 touched_set.add(best_l)
             touched = sorted(touched_set)
 
-        # Step 3: Consolidate ONLY touched lobes (untouched lobes stay 100% frozen!)
+        # Step 3: Consolidate ONLY touched lobes (untouched lobes stay 100% frozen -> +0.0% BWT!)
         for l_idx in touched:
             self._consolidate_lobe_recursive(l_idx, lobe_groups[l_idx], teacher_code_map, self.sleep_budget_epochs)
 
@@ -453,26 +498,62 @@ class KestrelAgent:
         print(
             f"  [DEEP SLEEP COMPLETE] Pruned {pre_ep} Rank-{self.episodic_rank} episodic skills | "
             f"Active Rank-{self.lobe_rank} Code Lobes: {self.num_lobes()} "
-            f"({post_p:,} params vs {linear_p:,} linear -> {linear_p / max(1, post_p):.1f}x compression!)\n"
+            f"({post_p:,} params vs {linear_p:,} linear -> {linear_p / max(1, post_p):.1f}x compression!)\n",
+            flush=True,
         )
 
-    # --- DUAL EVALUATION: SPEC-FREE (UNSEEN 4TH PHRASING) & KEYWORD-FREE INTENT ---
-    def eval_skill_spec_free(self, func_name, eval_spec, force_owner=None):
-        """Unseen 4th phrasing (never trained during episodic or sleep!)."""
-        unseen_q = f"Code the Python skill named {func_name}."
-        code, owner = self.generate_code(unseen_q, func_name, owner=force_owner)
-        p, t, err = self.verify_skill_code(code, func_name, eval_spec)
-        return p, t, owner, code, err
+    # --- FAST BATCHED EVALUATORS (SEPARATE UNSEEN TEST PHRASING!) ---
+    def eval_skills_spec_free_batch(self, tasks, spec_key="all_spec", force_owner=None):
+        """
+        Batched blind evaluation using a 6th completely UNSEEN phrasing
+        (`Code the Python skill named ...` — never seen in training OR sleep gate!).
+        Returns list of (passed, total, owner, code) aligned with `tasks`.
+        """
+        grouped = {}
+        owners = []
+        for idx, t in enumerate(tasks):
+            q = f"Code the Python skill named {t['name']}."
+            owner = force_owner if force_owner is not None else self.router.route_by_name(q, self.skills)[1]
+            owners.append(owner)
+            grouped.setdefault(owner, []).append((idx, q, t))
 
-    def eval_skill_keyword_free(self, intent_query, expected_func_name, eval_spec):
-        """Keyword-free semantic intent routing -> compressed lobe recall -> live sandbox execution."""
-        sk, owner, sc, bg, tau = self.router.route_by_intent(intent_query, self.skills)
-        routed_ok = (sk is not None and sk["name"] == expected_func_name)
-        if not routed_ok:
-            return False, 0, len(eval_spec["lines"]), (sk["name"] if sk else "ABSTAIN"), owner, sc, bg, tau
-        code, _ = self.generate_code(f"Code the Python skill named {sk['name']}.", sk["name"], owner=owner)
-        p, t, _ = self.verify_skill_code(code, sk["name"], eval_spec)
-        return True, p, t, sk["name"], owner, sc, bg, tau
+        results = [None] * len(tasks)
+        for owner, items in grouped.items():
+            prompts = [x[1] for x in items]
+            names = [x[2]["name"] for x in items]
+            codes = self.generate_code_batch(prompts, names, owner)
+            for (orig_i, _, t), code in zip(items, codes):
+                p, tot, _ = self.verify_skill_code(code, t["name"], t[spec_key])
+                results[orig_i] = (p, tot, owner, code)
+        return results
+
+    def eval_skills_keyword_free_batch(self, queries, tasks, spec_key="all_spec"):
+        """Batched keyword-free Semantic Intent Routing -> compressed lobe recall -> sandbox exec."""
+        routed_info = []
+        grouped = {}
+        for idx, (q, t) in enumerate(zip(queries, tasks)):
+            sk, owner, sc, bg, tau = self.router.route_by_intent(q, self.skills)
+            hit = (sk is not None and sk["name"] == t["name"])
+            got_name = sk["name"] if sk is not None else "ABSTAIN"
+            routed_info.append((hit, got_name, owner, sc, bg, tau))
+            if hit:
+                grouped.setdefault(owner, []).append((idx, f"Code the Python skill named {sk['name']}.", t))
+
+        exec_map = {}
+        for owner, items in grouped.items():
+            prompts = [x[1] for x in items]
+            names = [x[2]["name"] for x in items]
+            codes = self.generate_code_batch(prompts, names, owner)
+            for (orig_i, _, t), code in zip(items, codes):
+                p, tot, _ = self.verify_skill_code(code, t["name"], t[spec_key])
+                exec_map[orig_i] = (p, tot)
+
+        out = []
+        for idx, t in enumerate(tasks):
+            hit, got_name, owner, sc, bg, tau = routed_info[idx]
+            p, tot = exec_map.get(idx, (0, _spec_total(t[spec_key])))
+            out.append((hit, p, tot, got_name, owner, sc, bg, tau))
+        return out
 
     # --- COLD-BOOT PERSISTENCE (LOBES + SEMANTIC INTENT MANIFOLDS) ---
     def save_brain(self, path):
@@ -497,8 +578,9 @@ class KestrelAgent:
         torch.save(payload, path)
         mb = os.path.getsize(path) / (1024 * 1024)
         print(
-            f"[KestrelAgent v0.15] Saved compressed semantic code brain -> {path} "
-            f"({mb:.2f} MB | {len(self.skills)} skills in {self.num_lobes()} Rank-{self.lobe_rank} lobes)"
+            f"[KestrelAgent v0.16] Saved compressed 3B semantic code brain -> {path} "
+            f"({mb:.2f} MB | {len(self.skills)} skills in {self.num_lobes()} Rank-{self.lobe_rank} lobes)",
+            flush=True,
         )
         return mb
 
@@ -529,6 +611,7 @@ class KestrelAgent:
                 "tau": s["tau"], "owner": tuple(s["owner"]), "train_spec": s["train_spec"],
             })
         print(
-            f"[KestrelAgent v0.15] Cold-loaded {n} frozen Rank-{self.lobe_rank} lobes "
-            f"({len(self.skills)} skills, {self.total_lora_params():,} params)!"
+            f"[KestrelAgent v0.16] Cold-loaded {n} frozen Rank-{self.lobe_rank} lobes "
+            f"({len(self.skills)} skills, {self.total_lora_params():,} params)!",
+            flush=True,
         )
