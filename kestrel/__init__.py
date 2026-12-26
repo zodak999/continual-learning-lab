@@ -1,10 +1,13 @@
-"""Kestrel Continual Learning Engine (Pure PyTorch)."""
+"""Kestrel Continual Learning Engine (Pure PyTorch, v0.15.0)."""
 from .agent import KestrelAgent
-from .sandbox import extract_python_module, verify_asserts, verify_io_cases
+from .router import SemanticIntentRouter
+from .sandbox import extract_python_module, inspect_mbpp_function, verify_asserts, verify_io_cases
 
 __all__ = [
     "KestrelAgent",
+    "SemanticIntentRouter",
     "extract_python_module",
+    "inspect_mbpp_function",
     "verify_asserts",
     "verify_io_cases",
 ]

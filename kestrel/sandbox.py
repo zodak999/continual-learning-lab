@@ -4,8 +4,9 @@ import re
 import signal
 
 ALLOWED_STDLIB = {
-    "bisect", "collections", "copy", "functools", "heapq",
-    "itertools", "math", "operator", "re", "statistics", "string", "typing",
+    "array", "bisect", "cmath", "collections", "copy", "decimal", "fractions",
+    "functools", "heapq", "itertools", "math", "operator", "re", "statistics",
+    "string", "typing",
 }
 
 
@@ -19,10 +20,10 @@ def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
 SAFE_BUILTINS = {
     "__import__": _safe_import,
     "abs": abs, "all": all, "any": any, "bin": bin, "bool": bool, "chr": chr,
-    "dict": dict, "divmod": divmod, "enumerate": enumerate, "filter": filter,
-    "float": float, "frozenset": frozenset, "hex": hex, "int": int,
-    "isinstance": isinstance, "len": len, "list": list, "map": map, "max": max,
-    "min": min, "oct": oct, "ord": ord, "pow": pow, "range": range,
+    "complex": complex, "dict": dict, "divmod": divmod, "enumerate": enumerate,
+    "filter": filter, "float": float, "frozenset": frozenset, "hex": hex,
+    "int": int, "isinstance": isinstance, "len": len, "list": list, "map": map,
+    "max": max, "min": min, "oct": oct, "ord": ord, "pow": pow, "range": range,
     "reversed": reversed, "round": round, "set": set, "slice": slice,
     "sorted": sorted, "str": str, "sum": sum, "tuple": tuple, "type": type, "zip": zip,
 }
@@ -59,7 +60,6 @@ def extract_python_module(raw_text, func_name):
         if not m_def:
             continue
 
-        # Preserve safe top-level import lines appearing before `def func_name`
         prefix = cand[:m_def.start()]
         imports = []
         for ln in prefix.split("\n"):
@@ -118,7 +118,7 @@ def verify_io_cases(code_str, func_name, io_cases):
 
 
 def verify_asserts(code_str, func_name, assert_lines, test_imports=()):
-    """Verify candidate function against real Python `assert ...` test statements (e.g. MBPP)."""
+    """Verify candidate function against real Python `assert ...` statements (e.g. MBPP)."""
     if not code_str:
         return 0, len(assert_lines), f"No valid `def {func_name}(...):` block found."
     try:
@@ -137,8 +137,11 @@ def verify_asserts(code_str, func_name, assert_lines, test_imports=()):
     return passed, len(assert_lines), first_err
 
 
-def inspect_mbpp_function(ref_code, test_list):
+def inspect_mbpp_function(ref_code, test_list, max_lines=18):
     """Extract (func_name, signature_str) from a reference MBPP task via AST (never shown to Kestrel)."""
+    non_empty = [ln for ln in ref_code.splitlines() if ln.strip()]
+    if len(non_empty) > max_lines:
+        return None, None
     try:
         tree = ast.parse(ref_code)
     except SyntaxError:

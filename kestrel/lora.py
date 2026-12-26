@@ -6,7 +6,7 @@ import torch.nn.functional as F
 
 class DualLoRAController:
     def __init__(self):
-        self.mode = "base"        # "base" | "episodic" | "lobe" | "naive_avg"
+        self.mode = "base"        # "base" | "episodic" | "lobe"
         self.active_idx = -1
         self.training_mode = False
 
@@ -17,7 +17,7 @@ class KestrelDualLoRALinear(nn.Module):
         base_linear: nn.Linear,
         controller: DualLoRAController,
         episodic_rank=8,
-        lobe_rank=2,
+        lobe_rank=1,
         episodic_alpha=16.0,
         lobe_alpha=8.0,
         dropout=0.05,
@@ -99,14 +99,5 @@ class KestrelDualLoRALinear(nn.Module):
             return base_out + delta.to(base_out.dtype)
         if mode == "lobe" and idx >= 0:
             delta = F.linear(F.linear(h, self.lobe_A[idx]), self.lobe_B[idx]) * self.lobe_scale
-            return base_out + delta.to(base_out.dtype)
-        if mode == "naive_avg":
-            n = len(self.ep_A)
-            if n == 0:
-                return base_out
-            delta = None
-            for i in range(n):
-                d = F.linear(F.linear(h, self.ep_A[i]), self.ep_B[i]) * (self.ep_scale / n)
-                delta = d if delta is None else delta + d
             return base_out + delta.to(base_out.dtype)
         return base_out

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kestrel-cl"
-version = "0.14.0"
-description = "Kestrel: Modular Pure-PyTorch Continual Learning & Procedural Cortical Mitosis Engine"
+version = "0.15.0"
+description = "Kestrel: Modular Pure-PyTorch Continual Learning, Semantic Intent Routing & Procedural Cortical Mitosis Engine"
 requires-python = ">=3.9"
 dependencies = [
     "torch>=2.0.0",
