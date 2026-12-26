@@ -71,6 +71,15 @@ Ported Kestrel's two-stage surprise architecture out of physics and into both **
 | **Kestrel-11A** | `Qwen2.5-0.5B-Instruct` (T4 GPU, 191.2s) | 2-Wave Deep-Sleep Self-Distillation + Episodic Pruning (6 worlds → 1 fixed Rank-8 Neocortex; 0 raw labels) | **`1.08M` fixed (`4.31 MB`)** — **6.0× compression (`-83.3%`)** | `3/16` Naive LoRA Avg → `16/16` Wave-1 Neocortex | Wave-2 re-distilled Neocortex + 2 new worlds into same `1.08M` slot (`0/24 → 24/24` reload) | **100.0%** *(24/24)* / **100%** *(general)* | **+0.0%** |
 | **Kestrel-11B** | `Qwen2.5-0.5B-Instruct` (`KestrelEngine`, T4, 192.8s) | Model-Agnostic `KestrelEngine` + AST-Verified Hierarchical Self-Teaching (`crimp` + `glint` → `pylon`) | `3.24M` (`12.57 MB` cold reload; zero bloat on recon) | `0/15` base → `15/15` pre-mutation | Tier-1 `glint` flip (`even*2 → odd*3`) auto-updated frozen Tier-2 `pylon` (`1/5 → 5/5`, 0 retrain) | **100.0%** *(15/15 hidden)* / **100%** *(general)* | **+0.0%** |
 ---
+## Benchmark 4: Scaling & Autonomous Continual Agency (`Kestrel-12A` & `Kestrel-12B`)
+
+Scaled Kestrel's frozen foundation model 3× to **`Qwen2.5-1.5B-Instruct` (1.54B params)**, solving unbounded memory growth via **Cortical Mitosis** and unifying all continual subsystems into `KestrelEngine v2`:
+
+| Agent | Substrate | Mechanism | Footprint / Compression | Key Stress Test | Final Score | BWT & Abstention |
+| :--- | :--- | :--- | :---: | :--- | :---: | :---: |
+| **Kestrel-12A** | `Qwen2.5-1.5B-Instruct` (T4, 232.4s) | 4-Wave Deep Sleep + **Cortical Mitosis** (Rank-4 episodic → Rank-1 lobes split via Spherical 2-Means on saturation) | **`544k` params (`2.84 MB`)** — **12.0× compression** vs. `6.54M` linear | 12 interfering worlds (`48` facts), 3 automatic mitosis splits, cold reload (`0/48 → 47/48`) | **97.9%** *(47/48)* | **+0.0%** Wave-1 BWT · `4/4` Base abstention |
+| **Kestrel-12B** | `Qwen2.5-1.5B-Instruct` (`KestrelEngine v2`, T4, 202.0s) | Unified Deep-Sleep Neocortex + Hippocampal Override Patch (`peak_tok=18.50`) + Hierarchical Self-Taught Python Tools | `8.72M` params (`33.66 MB` brain; 0 bloat on recon) | Live double mutation (Neocortex fact patch + Tier-1 `glint` flip) feeding frozen Tier-2 `pylon` + cold reload | **100.0%** *(all pipelines)* | **+0.0%** BWT · `4/4` Base abstention |
+---
 ## Repository Structure
 
 | File | Description |
