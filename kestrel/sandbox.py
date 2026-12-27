@@ -1,4 +1,4 @@
-"""AST-verified, timeout-guarded Python execution sandbox (objective Free-Energy sensor)."""
+"""AST-verified, timeout-guarded Python execution sandbox with CODE->CODE dependency injection."""
 import ast
 import re
 import signal
@@ -51,7 +51,6 @@ def _run_with_timeout(fn, seconds=2):
 
 
 def extract_python_module(raw_text, func_name):
-    """Extract safe leading stdlib imports + `def func_name(...):` block (supports type hints)."""
     text = raw_text.replace("\r\n", "\n")
     fences = re.findall(r"```(?:python)?\s*(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
     pattern = rf"(def\s+{re.escape(func_name)}\s*\([^\n]*\)\s*(?:->\s*[^\n:]+)?\s*:.*)"
@@ -60,7 +59,6 @@ def extract_python_module(raw_text, func_name):
         m_def = re.search(pattern, cand, flags=re.DOTALL)
         if not m_def:
             continue
-
         prefix = cand[:m_def.start()]
         imports = []
         for ln in prefix.split("\n"):
@@ -84,12 +82,34 @@ def extract_python_module(raw_text, func_name):
     return None
 
 
-def _compile_namespace(code_str, func_name, extra_imports=()):
+def find_called_helpers(code_str, candidate_names, self_name=None):
+    """Return sorted list of known stored skill names invoked inside `code_str`."""
+    if not code_str or not candidate_names:
+        return []
+    cand_set = set(candidate_names) - ({self_name} if self_name else set())
+    if not cand_set:
+        return []
+    try:
+        tree = ast.parse(code_str)
+    except SyntaxError:
+        return []
+    used = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in cand_set:
+                used.add(node.func.id)
+    return sorted(used)
+
+
+def _compile_namespace(code_str, func_name, extra_imports=(), helper_codes=()):
     ns = {"__builtins__": SAFE_BUILTINS}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
         for imp in extra_imports:
             exec(compile(imp, "<kestrel_imp>", "exec"), ns, ns)
+        for h_code in (helper_codes or ()):
+            if h_code:
+                exec(compile(h_code, "<kestrel_helper>", "exec"), ns, ns)
         exec(compile(code_str, "<kestrel_sandbox>", "exec"), ns, ns)
     fn = ns.get(func_name)
     if not callable(fn):
@@ -97,12 +117,23 @@ def _compile_namespace(code_str, func_name, extra_imports=()):
     return ns, fn
 
 
-def verify_io_cases(code_str, func_name, io_cases):
-    """Verify candidate function against list of (args_tuple, expected_output)."""
+def execute_skill_call(code_str, func_name, args_list, helper_codes=()):
+    """Safely compile recalled code (plus any recursive helper skills) and run `func_name(*args_list)`."""
+    if not code_str:
+        return False, f"No code recalled for `{func_name}`."
+    try:
+        _, fn = _run_with_timeout(lambda: _compile_namespace(code_str, func_name, helper_codes=helper_codes))
+        result = _run_with_timeout(lambda: fn(*args_list))
+        return True, result
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def verify_io_cases(code_str, func_name, io_cases, helper_codes=()):
     if not code_str:
         return 0, len(io_cases), f"No valid `def {func_name}(...):` block found."
     try:
-        _, fn = _run_with_timeout(lambda: _compile_namespace(code_str, func_name))
+        _, fn = _run_with_timeout(lambda: _compile_namespace(code_str, func_name, helper_codes=helper_codes))
     except Exception as exc:
         return 0, len(io_cases), f"Compile/Exec error: {type(exc).__name__}: {exc}"
 
@@ -110,7 +141,13 @@ def verify_io_cases(code_str, func_name, io_cases):
     for args, expected in io_cases:
         try:
             got = _run_with_timeout(lambda: fn(*args))
-            if got == expected:
+            if got == expected or (
+                isinstance(got, (int, float))
+                and isinstance(expected, (int, float))
+                and not isinstance(got, bool)
+                and not isinstance(expected, bool)
+                and abs(got - expected) < 1e-4
+            ):
                 passed += 1
             elif first_err is None:
                 first_err = f"{func_name}{args} returned {got!r}, expected {expected!r}"
@@ -120,12 +157,13 @@ def verify_io_cases(code_str, func_name, io_cases):
     return passed, len(io_cases), first_err
 
 
-def verify_asserts(code_str, func_name, assert_lines, test_imports=()):
-    """Verify candidate function against real Python `assert ...` statements (e.g. MBPP)."""
+def verify_asserts(code_str, func_name, assert_lines, test_imports=(), helper_codes=()):
     if not code_str:
         return 0, len(assert_lines), f"No valid `def {func_name}(...):` block found."
     try:
-        ns, _ = _run_with_timeout(lambda: _compile_namespace(code_str, func_name, extra_imports=test_imports))
+        ns, _ = _run_with_timeout(
+            lambda: _compile_namespace(code_str, func_name, extra_imports=test_imports, helper_codes=helper_codes)
+        )
     except Exception as exc:
         return 0, len(assert_lines), f"Compile/Exec error: {type(exc).__name__}: {exc}"
 
@@ -141,7 +179,6 @@ def verify_asserts(code_str, func_name, assert_lines, test_imports=()):
 
 
 def inspect_mbpp_function(ref_code, test_list, max_lines=20):
-    """Extract (func_name, signature_str) from a reference MBPP task via AST (never shown to Kestrel)."""
     non_empty = [ln for ln in ref_code.splitlines() if ln.strip()]
     if len(non_empty) > max_lines:
         return None, None

@@ -1,23 +1,24 @@
-"""Pure-PyTorch Dual-Memory LoRA: Prunable Episodic Buffer + Mitosis-Capable Cortical Lobes."""
+"""Unified Dual-Domain Pure-PyTorch LoRA (bf16, 4-bit NF4, multi-GPU sharded, unlearning)."""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 
-class DualLoRAController:
+class UnifiedLoRAController:
     def __init__(self):
-        self.mode = "base"        # "base" | "episodic" | "lobe"
+        self.mode = "base"        # "base" | "episodic" | "fact" | "code"
         self.active_idx = -1
         self.training_mode = False
 
 
-class KestrelDualLoRALinear(nn.Module):
+class KestrelUnifiedLoRALinear(nn.Module):
     def __init__(
         self,
-        base_linear: nn.Linear,
-        controller: DualLoRAController,
+        base_linear: nn.Module,
+        controller: UnifiedLoRAController,
         episodic_rank=8,
-        lobe_rank=1,
+        fact_rank=2,
+        code_rank=2,
         episodic_alpha=16.0,
         lobe_alpha=8.0,
         dropout=0.05,
@@ -30,74 +31,76 @@ class KestrelDualLoRALinear(nn.Module):
         self.controller = controller
         self.in_features = base_linear.in_features
         self.out_features = base_linear.out_features
-        self.episodic_rank = episodic_rank
-        self.lobe_rank = lobe_rank
-        self.ep_scale = episodic_alpha / episodic_rank
-        self.lobe_scale = lobe_alpha / lobe_rank
+        self.ranks = {"episodic": episodic_rank, "fact": fact_rank, "code": code_rank}
+        self.scales = {
+            "episodic": episodic_alpha / episodic_rank,
+            "fact": lobe_alpha / fact_rank,
+            "code": lobe_alpha / code_rank,
+        }
         self.dropout = dropout
 
-        self.ep_A = nn.ParameterList()
-        self.ep_B = nn.ParameterList()
-        self.lobe_A = nn.ParameterList()
-        self.lobe_B = nn.ParameterList()
+        self.banks = nn.ModuleDict({
+            "episodic": nn.ModuleDict({"A": nn.ParameterList(), "B": nn.ParameterList()}),
+            "fact": nn.ModuleDict({"A": nn.ParameterList(), "B": nn.ParameterList()}),
+            "code": nn.ModuleDict({"A": nn.ParameterList(), "B": nn.ParameterList()}),
+        })
+
+    def slot_device(self):
+        return self.base.weight.device
 
     def _new_pair(self, rank):
-        dev = self.base.weight.device
+        dev = self.slot_device()
         return (
             nn.Parameter(torch.randn(rank, self.in_features, device=dev, dtype=torch.float32) * 0.02),
             nn.Parameter(torch.zeros(self.out_features, rank, device=dev, dtype=torch.float32)),
         )
 
-    def add_episodic(self):
-        a, b = self._new_pair(self.episodic_rank)
-        self.ep_A.append(a)
-        self.ep_B.append(b)
+    def add_slot(self, bank_name):
+        a, b = self._new_pair(self.ranks[bank_name])
+        self.banks[bank_name]["A"].append(a)
+        self.banks[bank_name]["B"].append(b)
 
-    def freeze_episodic(self, idx):
-        self.ep_A[idx].requires_grad = False
-        self.ep_B[idx].requires_grad = False
+    def remove_slot(self, bank_name, idx):
+        keep_a = [p for i, p in enumerate(self.banks[bank_name]["A"]) if i != idx]
+        keep_b = [p for i, p in enumerate(self.banks[bank_name]["B"]) if i != idx]
+        self.banks[bank_name]["A"] = nn.ParameterList(keep_a)
+        self.banks[bank_name]["B"] = nn.ParameterList(keep_b)
 
-    def episodic_params(self, idx):
-        return [self.ep_A[idx], self.ep_B[idx]]
-
-    def prune_all_episodic(self):
-        self.ep_A, self.ep_B = nn.ParameterList(), nn.ParameterList()
-
-    def add_lobe(self):
-        a, b = self._new_pair(self.lobe_rank)
-        self.lobe_A.append(a)
-        self.lobe_B.append(b)
-
-    def reset_lobe(self, idx):
+    def reset_slot(self, bank_name, idx):
         with torch.no_grad():
-            self.lobe_A[idx].normal_(0.0, 0.02)
-            self.lobe_B[idx].zero_()
-        self.lobe_A[idx].requires_grad = True
-        self.lobe_B[idx].requires_grad = True
+            self.banks[bank_name]["A"][idx].normal_(0.0, 0.02)
+            self.banks[bank_name]["B"][idx].zero_()
+        self.banks[bank_name]["A"][idx].requires_grad = True
+        self.banks[bank_name]["B"][idx].requires_grad = True
 
-    def freeze_lobe(self, idx):
-        self.lobe_A[idx].requires_grad = False
-        self.lobe_B[idx].requires_grad = False
+    def freeze_slot(self, bank_name, idx):
+        self.banks[bank_name]["A"][idx].requires_grad = False
+        self.banks[bank_name]["B"][idx].requires_grad = False
 
-    def lobe_params(self, idx):
-        return [self.lobe_A[idx], self.lobe_B[idx]]
+    def slot_params(self, bank_name, idx):
+        return [self.banks[bank_name]["A"][idx], self.banks[bank_name]["B"][idx]]
+
+    def count_slots(self, bank_name):
+        return len(self.banks[bank_name]["A"])
+
+    def clear_bank(self, bank_name):
+        self.banks[bank_name]["A"] = nn.ParameterList()
+        self.banks[bank_name]["B"] = nn.ParameterList()
 
     def clear_all(self):
-        self.ep_A, self.ep_B = nn.ParameterList(), nn.ParameterList()
-        self.lobe_A, self.lobe_B = nn.ParameterList(), nn.ParameterList()
+        for k in ("episodic", "fact", "code"):
+            self.clear_bank(k)
 
     def forward(self, x):
         base_out = self.base(x)
         mode = self.controller.mode
         idx = self.controller.active_idx
-        if mode == "base":
+        if mode == "base" or idx < 0:
             return base_out
-
+        A = self.banks[mode]["A"][idx]
+        B = self.banks[mode]["B"][idx]
         h = F.dropout(x.float(), p=self.dropout, training=self.controller.training_mode)
-        if mode == "episodic" and idx >= 0:
-            delta = F.linear(F.linear(h, self.ep_A[idx]), self.ep_B[idx]) * self.ep_scale
-            return base_out + delta.to(base_out.dtype)
-        if mode == "lobe" and idx >= 0:
-            delta = F.linear(F.linear(h, self.lobe_A[idx]), self.lobe_B[idx]) * self.lobe_scale
-            return base_out + delta.to(base_out.dtype)
-        return base_out
+        if h.device != A.device:
+            h = h.to(A.device)
+        delta = F.linear(F.linear(h, A), B) * self.scales[mode]
+        return base_out + delta.to(device=base_out.device, dtype=base_out.dtype)

@@ -1,13 +1,7 @@
-"""Kestrel Continual Learning Engine (Pure PyTorch, v0.16.0)."""
-from .agent import KestrelAgent
-from .router import SemanticIntentRouter
-from .sandbox import extract_python_module, inspect_mbpp_function, verify_asserts, verify_io_cases
+"""Kestrel — Portable, Erasable, Continual Weight Memory for Open-Weight LLMs."""
 
-__all__ = [
-    "KestrelAgent",
-    "SemanticIntentRouter",
-    "extract_python_module",
-    "inspect_mbpp_function",
-    "verify_asserts",
-    "verify_io_cases",
-]
+__version__ = "0.24.1"
+
+from .brain import KestrelBrain
+
+__all__ = ["KestrelBrain", "__version__"]

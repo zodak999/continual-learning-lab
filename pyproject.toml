@@ -1,16 +1,49 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kestrel-cl"
-version = "0.16.0"
-description = "Kestrel: Pure-PyTorch Continual Learning, Semantic Intent Routing & Generalization-Gated Procedural Cortical Mitosis"
-requires-python = ">=3.9"
+name = "kestrel-agent"
+version = "0.24.1"
+description = "Portable, erasable, continual weight memory and recursive skill composition for open-weight LLMs."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "zodak999" }]
+keywords = [
+    "continual-learning",
+    "lora",
+    "llm-memory",
+    "recursive-skills",
+    "machine-unlearning",
+    "pytorch",
+]
 dependencies = [
-    "torch>=2.0.0",
-    "transformers>=4.40.0",
+    "torch>=2.3.0",
+    "transformers>=4.49.0",
+    "accelerate>=0.34.0",
+    "numpy>=1.26.0",
+    "scikit-learn>=1.5.0",
 ]
 
+[project.optional-dependencies]
+4bit = ["bitsandbytes>=0.45.0"]
+server = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.7.0",
+]
+all = [
+    "bitsandbytes>=0.45.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.7.0",
+]
+
+[project.urls]
+Homepage = "https://kestrel-agent-one.vercel.app"
+Repository = "https://github.com/zodak999/continual-learning-lab"
+
 [tool.setuptools.packages.find]
+where = ["."]
 include = ["kestrel*"]
