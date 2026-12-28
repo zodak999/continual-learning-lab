@@ -35,7 +35,8 @@ Evaluated on a proprietary aerospace dynamics & telemetry domain (*Kestrel-Aero 
 | **Tier 2:** 3 Composed Subsystems (Depth-1 `CODE→CODE`) | 0/3 (0%) | **3/3 (100%)** |
 | **Tier 3:** 4 Mission Tasks (Up to Depth-3, 6 Transitive Helpers) | 0/4 (0%) | **4/4 (100%)** |
 
-![3-Tier Compounding Capability on Qwen3-14B](assets/compounding_3tier_qwen3_14b.png)
+<img width="3060" height="1739" alt="compounding_3tier_qwen3_14b" src="https://github.com/user-attachments/assets/46457e98-e4c7-4619-84d3-679a365191ef" />
+
 
 ---
 
